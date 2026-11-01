@@ -1,0 +1,36 @@
+name: app_gerenciador_tarefas
+description: "Um novo projeto Flutter."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+
+  table_calendar: ^3.0.9
+  shared_preferences: ^2.2.1
+  intl: ^0.20.3
+  awesome_notifications: ^0.12.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.0
+  flutter_launcher_icons: ^0.13.1  # <-- Adicione esta linha
+
+# <-- Adicione este bloco inteiro:
+flutter_icons:
+  android: true
+  ios: true
+  image_path: "assets/icone.png"
+  remove_alpha_ios: true
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/
