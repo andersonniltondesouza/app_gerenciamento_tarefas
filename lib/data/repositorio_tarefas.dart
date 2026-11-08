@@ -7,6 +7,15 @@ import '../models/projeto.dart';
 import '../models/tarefa.dart';
 import '../services/servico_notificacao.dart';
 
+/// Uma ocorrência de tarefa num dia específico.
+typedef Ocorrencia = ({Tarefa tarefa, DateTime dia});
+
+typedef VisaoProjeto = ({
+  List<Ocorrencia> aFazer,
+  List<Ocorrencia> concluidas,
+  List<Ocorrencia> naoConcluidas,
+});
+
 /// Fonte única de verdade das tarefas e projetos: guarda em memória, persiste
 /// no SharedPreferences e mantém as notificações sincronizadas.
 class RepositorioTarefas extends ChangeNotifier {
@@ -72,6 +81,66 @@ class RepositorioTarefas extends ChangeNotifier {
 
   int quantidadeDeTarefas(String projeto) =>
       _tarefas.where((t) => t.projeto == projeto).length;
+
+  /// Ocorrências das tarefas do projeto separadas por situação:
+  /// - a fazer: dias passados sem status (até [diasAtrasados] dias atrás) e a
+  ///   próxima ocorrência pendente de cada tarefa;
+  /// - concluídas e não concluídas: tudo o que foi registrado.
+  VisaoProjeto visaoDoProjeto(String projeto,
+      {DateTime? agora, int diasAtrasados = 30}) {
+    final hoje = soData(agora ?? DateTime.now());
+    final limiteAtraso =
+        DateTime(hoje.year, hoje.month, hoje.day - diasAtrasados);
+    final aFazer = <Ocorrencia>[];
+    final concluidas = <Ocorrencia>[];
+    final naoConcluidas = <Ocorrencia>[];
+
+    for (final t in _tarefas.where((t) => t.projeto == projeto)) {
+      for (final e in t.registros.entries) {
+        final dia = DateTime.parse(e.key);
+        (e.value.status == StatusTarefa.concluida ? concluidas : naoConcluidas)
+            .add((tarefa: t, dia: dia));
+      }
+
+      // Dias que já passaram e ficaram sem status.
+      final desde = t.data.isAfter(limiteAtraso) ? t.data : limiteAtraso;
+      final diasPassados = hoje.difference(desde).inDays - 1;
+      if (diasPassados >= 0) {
+        for (final dia in t.proximasDatas(desde,
+            limite: diasAtrasados + 1, horizonteDias: diasPassados)) {
+          if (!t.resolvidaEm(dia)) aFazer.add((tarefa: t, dia: dia));
+        }
+      }
+      // Próxima ocorrência pendente, de hoje em diante.
+      for (final dia in t.proximasDatas(hoje, limite: 20)) {
+        if (!t.resolvidaEm(dia)) {
+          aFazer.add((tarefa: t, dia: dia));
+          break;
+        }
+      }
+    }
+
+    int porMomento(Ocorrencia a, Ocorrencia b) {
+      final c = a.dia.compareTo(b.dia);
+      if (c != 0) return c;
+      final ma = a.tarefa.hora == null
+          ? -1
+          : a.tarefa.hora!.hour * 60 + a.tarefa.hora!.minute;
+      final mb = b.tarefa.hora == null
+          ? -1
+          : b.tarefa.hora!.hour * 60 + b.tarefa.hora!.minute;
+      return ma.compareTo(mb);
+    }
+
+    aFazer.sort(porMomento);
+    concluidas.sort((a, b) => porMomento(b, a));
+    naoConcluidas.sort((a, b) => porMomento(b, a));
+    return (
+      aFazer: aFazer,
+      concluidas: concluidas,
+      naoConcluidas: naoConcluidas
+    );
+  }
 
   /// Cria ou atualiza um projeto. Ao renomear, as tarefas vinculadas passam a
   /// usar o novo nome. Retorna uma mensagem de erro se o nome já existir.

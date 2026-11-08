@@ -4,6 +4,7 @@ import '../data/repositorio_tarefas.dart';
 import '../models/projeto.dart';
 import 'dialogo_projeto.dart';
 import 'folha_inferior.dart';
+import 'tela_projeto.dart';
 
 class TelaProjetos extends StatelessWidget {
   const TelaProjetos({super.key, required this.repositorio});
@@ -35,6 +36,18 @@ class TelaProjetos extends StatelessWidget {
   }
 
   static String _tarefas(int n) => n == 1 ? '1 tarefa' : '$n tarefas';
+
+  String _resumo(String projeto, int qtd) {
+    final v = repositorio.visaoDoProjeto(projeto);
+    return [
+      _tarefas(qtd),
+      if (v.aFazer.isNotEmpty) '${v.aFazer.length} a fazer',
+      if (v.concluidas.isNotEmpty)
+        '${v.concluidas.length} concluída${v.concluidas.length > 1 ? 's' : ''}',
+      if (v.naoConcluidas.isNotEmpty)
+        '${v.naoConcluidas.length} não concluída${v.naoConcluidas.length > 1 ? 's' : ''}',
+    ].join(' · ');
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -94,9 +107,15 @@ class TelaProjetos extends StatelessWidget {
                   ),
                   title: Text(p.nome,
                       style: const TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: Text(qtd == 0 ? 'Sem tarefas' : _tarefas(qtd)),
-                  onTap: () =>
-                      abrirDialogoProjeto(context, repositorio, projeto: p),
+                  subtitle:
+                      Text(qtd == 0 ? 'Sem tarefas' : _resumo(p.nome, qtd)),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          TelaProjeto(repositorio: repositorio, projeto: p),
+                    ),
+                  ),
                   trailing: PopupMenuButton<String>(
                     onSelected: (op) => op == 'editar'
                         ? abrirDialogoProjeto(context, repositorio, projeto: p)

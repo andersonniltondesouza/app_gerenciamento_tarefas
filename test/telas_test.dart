@@ -4,6 +4,7 @@ import 'package:app_gerenciador_tarefas/models/tarefa.dart';
 import 'package:app_gerenciador_tarefas/ui/editor_tarefa.dart';
 import 'package:app_gerenciador_tarefas/ui/folha_inferior.dart';
 import 'package:app_gerenciador_tarefas/ui/seletor_status.dart';
+import 'package:app_gerenciador_tarefas/ui/tela_projeto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -99,5 +100,55 @@ void main() {
       (c) => abrirSeletorStatus(c, tarefa: tarefa, dia: DateTime(2026, 11, 8)),
       'Marcar como concluída',
     );
+  });
+
+  testWidgets('tela do projeto: abas, justificativa e nova tarefa vinculada',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final ontem = soData(DateTime.now()).subtract(const Duration(days: 1));
+    SharedPreferences.setMockInitialValues({});
+    final repo = RepositorioTarefas();
+    await repo.carregar();
+    await repo.salvarProjeto(const Projeto(nome: 'Faculdade', cor: 1));
+    await repo.salvar(Tarefa(
+      id: 1,
+      titulo: 'Entregar relatório',
+      data: ontem,
+      projeto: 'Faculdade',
+      registros: {
+        chaveDia(ontem): RegistroStatus(
+            status: StatusTarefa.naoConcluida,
+            registradoEm: ontem,
+            justificativa: 'Professor adiou a entrega para a próxima semana'),
+      },
+    ));
+
+    await tester.pumpWidget(MaterialApp(
+      locale: const Locale('pt', 'BR'),
+      supportedLocales: const [Locale('pt', 'BR')],
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      home: TelaProjeto(
+          repositorio: repo, projeto: repo.projetoPorNome('Faculdade')!),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Não concluídas'), findsOneWidget);
+    await tester.tap(find.text('Não concluídas'));
+    await tester.pumpAndSettle();
+    expect(find.text('Professor adiou a entrega para a próxima semana'),
+        findsOneWidget);
+
+    await tester.tap(find.text('Nova tarefa'));
+    await tester.pumpAndSettle();
+    final chipProjeto = tester.widget<ChoiceChip>(
+        find.widgetWithText(ChoiceChip, 'Faculdade', skipOffstage: false));
+    expect(chipProjeto.selected, isTrue);
   });
 }

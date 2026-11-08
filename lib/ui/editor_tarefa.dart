@@ -14,20 +14,34 @@ Future<ResultadoEditor?> abrirEditorTarefa(
   required RepositorioTarefas repositorio,
   Tarefa? tarefa,
   required DateTime dia,
+  String? projetoInicial,
 }) {
   return abrirFolhaInferior<ResultadoEditor>(
     context,
-    (_) => EditorTarefa(repositorio: repositorio, tarefa: tarefa, dia: dia),
+    (_) => EditorTarefa(
+      repositorio: repositorio,
+      tarefa: tarefa,
+      dia: dia,
+      projetoInicial: projetoInicial,
+    ),
   );
 }
 
 class EditorTarefa extends StatefulWidget {
-  const EditorTarefa(
-      {super.key, required this.repositorio, this.tarefa, required this.dia});
+  const EditorTarefa({
+    super.key,
+    required this.repositorio,
+    this.tarefa,
+    required this.dia,
+    this.projetoInicial,
+  });
 
   final RepositorioTarefas repositorio;
   final Tarefa? tarefa;
   final DateTime dia;
+
+  /// Projeto já selecionado ao criar uma tarefa (ex.: a partir da tela do projeto).
+  final String? projetoInicial;
 
   @override
   State<EditorTarefa> createState() => _EditorTarefaState();
@@ -36,7 +50,7 @@ class EditorTarefa extends StatefulWidget {
 class _EditorTarefaState extends State<EditorTarefa> {
   final _form = GlobalKey<FormState>();
   late final _titulo = TextEditingController(text: widget.tarefa?.titulo);
-  late String _projeto = widget.tarefa?.projeto ?? '';
+  late String _projeto = widget.tarefa?.projeto ?? widget.projetoInicial ?? '';
   late final _descricao = TextEditingController(text: widget.tarefa?.descricao);
   late int _duracao = widget.tarefa?.duracaoMinutos ?? 0;
 
@@ -47,7 +61,9 @@ class _EditorTarefaState extends State<EditorTarefa> {
   late Set<int> _diasSemana = {...?widget.tarefa?.diasSemana};
   late int _lembrete = widget.tarefa?.lembreteMinutos ?? 15;
   late bool _notificar = widget.tarefa?.notificar ?? true;
-  late int _cor = widget.tarefa?.cor ?? 0;
+  late int _cor = widget.tarefa?.cor ??
+      widget.repositorio.projetoPorNome(widget.projetoInicial ?? '')?.cor ??
+      0;
   bool _maisDetalhes = false;
 
   bool get _editando => widget.tarefa != null;

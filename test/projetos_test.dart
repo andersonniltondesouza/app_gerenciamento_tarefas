@@ -67,4 +67,74 @@ void main() {
     await reaberto.carregar();
     expect(reaberto.projetoPorNome('academia')!.cor, 4);
   });
+
+  test('visão do projeto separa a fazer, concluídas e não concluídas',
+      () async {
+    final agora = DateTime(2026, 11, 10, 12); // terça
+    final diaria = Tarefa(
+      id: 1,
+      titulo: 'Ler',
+      data: DateTime(2026, 11, 7),
+      recorrencia: Recorrencia.diaria,
+      projeto: 'Estudos',
+      registros: {
+        '2026-11-07': RegistroStatus(
+            status: StatusTarefa.concluida,
+            registradoEm: DateTime(2026, 11, 7)),
+        '2026-11-08': RegistroStatus(
+            status: StatusTarefa.naoConcluida,
+            registradoEm: DateTime(2026, 11, 8),
+            justificativa: 'Viagem'),
+      },
+    );
+    final unica = Tarefa(
+        id: 2,
+        titulo: 'Prova',
+        data: DateTime(2026, 11, 20),
+        projeto: 'Estudos');
+    final unicaFeita = Tarefa(
+      id: 3,
+      titulo: 'Trabalho',
+      data: DateTime(2026, 11, 5),
+      projeto: 'Estudos',
+      registros: {
+        '2026-11-05': RegistroStatus(
+            status: StatusTarefa.concluida,
+            registradoEm: DateTime(2026, 11, 5)),
+      },
+    );
+    final outroProjeto = Tarefa(
+        id: 4,
+        titulo: 'Mercado',
+        data: DateTime(2026, 11, 10),
+        projeto: 'Casa');
+
+    final repo = await repoCom([diaria, unica, unicaFeita, outroProjeto]);
+    final v = repo.visaoDoProjeto('Estudos', agora: agora);
+
+    String nome(Ocorrencia o) => '${o.tarefa.titulo} ${chaveDia(o.dia)}';
+    // dia 9 ficou sem status (atrasado), dia 10 é hoje, a prova é dia 20
+    expect(v.aFazer.map(nome),
+        ['Ler 2026-11-09', 'Ler 2026-11-10', 'Prova 2026-11-20']);
+    expect(v.concluidas.map(nome), ['Ler 2026-11-07', 'Trabalho 2026-11-05']);
+    expect(v.naoConcluidas.map(nome), ['Ler 2026-11-08']);
+    expect(
+        v.naoConcluidas.single.tarefa
+            .registroEm(DateTime(2026, 11, 8))!
+            .justificativa,
+        'Viagem');
+  });
+
+  test('a fazer mostra só os últimos 30 dias de atraso', () async {
+    final antiga = Tarefa(
+        id: 1,
+        titulo: 'Diária',
+        data: DateTime(2026, 1, 1),
+        recorrencia: Recorrencia.diaria,
+        projeto: 'P');
+    final repo = await repoCom([antiga]);
+    final v = repo.visaoDoProjeto('P', agora: DateTime(2026, 11, 10, 8));
+    expect(v.aFazer.length, 31); // 30 dias atrasados + hoje
+    expect(v.aFazer.first.dia, DateTime(2026, 10, 11));
+  });
 }

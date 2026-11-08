@@ -114,6 +114,10 @@ class ServicoNotificacao {
   /// Recria todos os agendamentos a partir da lista de tarefas. As chamadas são
   /// enfileiradas para que um cancelamento nunca se sobreponha a uma criação.
   static Future<void> reagendarTodas(List<Tarefa> tarefas) {
+    // Sem notificações (web, testes) não há o que agendar. Retornar antes
+    // também evita encadear na fila estática, que nos testes ficaria presa
+    // ao relógio simulado de um teste já encerrado.
+    if (!_suportado) return Future.value();
     final copia = List<Tarefa>.of(tarefas);
     _fila = _fila.then((_) => _reagendar(copia)).catchError((Object e) {
       debugPrint('Erro ao agendar notificações: $e');

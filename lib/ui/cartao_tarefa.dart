@@ -11,13 +11,21 @@ class CartaoTarefa extends StatelessWidget {
     required this.atrasada,
     required this.aoMudarStatus,
     required this.aoTocar,
+    this.rotuloDia,
+    this.justificativaCompleta = false,
   });
+
+  /// Mostra a justificativa inteira em vez de cortá-la em duas linhas.
+  final bool justificativaCompleta;
 
   final Tarefa tarefa;
   final RegistroStatus? registro;
   final bool atrasada;
   final VoidCallback aoMudarStatus;
   final VoidCallback aoTocar;
+
+  /// Data da ocorrência, exibida quando a lista mistura dias diferentes.
+  final String? rotuloDia;
 
   @override
   Widget build(BuildContext context) {
@@ -91,7 +99,14 @@ class CartaoTarefa extends StatelessWidget {
                           spacing: 6,
                           runSpacing: 6,
                           children: [
-                            if (tarefa.projeto.isNotEmpty)
+                            if (rotuloDia != null)
+                              _Etiqueta(
+                                  icone: Icons.event_rounded,
+                                  texto: rotuloDia,
+                                  cor: atrasada && !resolvida
+                                      ? cores.error
+                                      : null),
+                            if (tarefa.projeto.isNotEmpty && rotuloDia == null)
                               _Etiqueta(
                                   icone: Icons.folder_outlined,
                                   texto: tarefa.projeto,
@@ -130,8 +145,10 @@ class CartaoTarefa extends StatelessWidget {
                               Expanded(
                                 child: Text(
                                   registro!.justificativa,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
+                                  maxLines: justificativaCompleta ? null : 2,
+                                  overflow: justificativaCompleta
+                                      ? null
+                                      : TextOverflow.ellipsis,
                                   style: texto.bodySmall?.copyWith(
                                     fontStyle: FontStyle.italic,
                                     color: cores.onSurfaceVariant,
@@ -193,9 +210,17 @@ class _Etiqueta extends StatelessWidget {
           Icon(icone, size: 13, color: base),
           if (texto != null) ...[
             const SizedBox(width: 4),
-            Text(texto!,
-                style: TextStyle(
-                    fontSize: 11.5, color: base, fontWeight: FontWeight.w500)),
+            // Flexible: textos longos encolhem com reticências em vez de
+            // estourar a largura do cartão.
+            Flexible(
+              child: Text(texto!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: 11.5,
+                      color: base,
+                      fontWeight: FontWeight.w500)),
+            ),
           ],
         ],
       ),
