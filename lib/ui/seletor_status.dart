@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../models/tarefa.dart';
+import 'folha_inferior.dart';
 
 typedef EscolhaStatus = ({StatusTarefa status, String justificativa});
 
@@ -31,11 +32,9 @@ Future<EscolhaStatus?> abrirSeletorStatus(
   required Tarefa tarefa,
   required DateTime dia,
 }) {
-  return showModalBottomSheet<EscolhaStatus>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    builder: (_) => _SeletorStatus(tarefa: tarefa, dia: dia),
+  return abrirFolhaInferior<EscolhaStatus>(
+    context,
+    (_) => _SeletorStatus(tarefa: tarefa, dia: dia),
   );
 }
 
@@ -53,7 +52,8 @@ class _SeletorStatusState extends State<_SeletorStatus> {
   final _form = GlobalKey<FormState>();
   late final RegistroStatus? _atual = widget.tarefa.registroEm(widget.dia);
   late StatusTarefa _status = _atual?.status ?? StatusTarefa.concluida;
-  late final _justificativa = TextEditingController(text: _atual?.justificativa);
+  late final _justificativa =
+      TextEditingController(text: _atual?.justificativa);
 
   @override
   void dispose() {
@@ -62,98 +62,112 @@ class _SeletorStatusState extends State<_SeletorStatus> {
   }
 
   void _confirmar() {
-    if (_status == StatusTarefa.naoConcluida && !_form.currentState!.validate()) return;
-    Navigator.pop<EscolhaStatus>(context, (status: _status, justificativa: _justificativa.text));
+    if (_status == StatusTarefa.naoConcluida &&
+        !_form.currentState!.validate()) {
+      return;
+    }
+    Navigator.pop<EscolhaStatus>(
+        context, (status: _status, justificativa: _justificativa.text));
   }
 
   @override
   Widget build(BuildContext context) {
     final cores = Theme.of(context).colorScheme;
     final texto = Theme.of(context).textTheme;
-    final dataTexto = DateFormat("EEEE, d 'de' MMMM", 'pt_BR').format(widget.dia);
+    final dataTexto =
+        DateFormat("EEEE, d 'de' MMMM", 'pt_BR').format(widget.dia);
 
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-      child: Form(
-        key: _form,
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-          children: [
-            Text('Status da tarefa', style: texto.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
+    return Form(
+      key: _form,
+      child: CorpoFolha(
+        rodape: [
+          FilledButton(
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(54),
+              backgroundColor: _status.cor(cores),
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16)),
+            ),
+            onPressed: _confirmar,
+            child: Text('Marcar como ${_status.rotulo.toLowerCase()}',
+                style:
+                    const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+          ),
+          if (_atual != null) ...[
             const SizedBox(height: 4),
-            Text('${widget.tarefa.titulo} · $dataTexto',
-                style: texto.bodyMedium?.copyWith(color: cores.onSurfaceVariant)),
-            const SizedBox(height: 20),
-            Row(
-              children: [
-                for (final s in [StatusTarefa.concluida, StatusTarefa.naoConcluida]) ...[
-                  Expanded(child: _OpcaoStatus(
-                    status: s,
-                    selecionado: _status == s,
-                    aoTocar: () => setState(() => _status = s),
-                  )),
-                  if (s == StatusTarefa.concluida) const SizedBox(width: 12),
-                ],
-              ],
+            TextButton.icon(
+              onPressed: () => Navigator.pop<EscolhaStatus>(
+                  context, (status: StatusTarefa.pendente, justificativa: '')),
+              icon: const Icon(Icons.undo_rounded),
+              label: const Text('Voltar para pendente'),
             ),
-            AnimatedSize(
-              duration: const Duration(milliseconds: 200),
-              child: _status != StatusTarefa.naoConcluida
-                  ? const SizedBox(width: double.infinity)
-                  : Padding(
-                      padding: const EdgeInsets.only(top: 16),
-                      child: TextFormField(
-                        controller: _justificativa,
-                        autofocus: _atual?.status != StatusTarefa.naoConcluida,
-                        minLines: 3,
-                        maxLines: 6,
-                        maxLength: 500,
-                        textCapitalization: TextCapitalization.sentences,
-                        decoration: const InputDecoration(
-                          labelText: 'Justificativa *',
-                          hintText: 'Por que a tarefa não foi concluída?',
-                          alignLabelWithHint: true,
-                        ),
-                        validator: (v) {
-                          final t = v?.trim() ?? '';
-                          if (t.isEmpty) return 'Informe a justificativa para não concluir';
-                          if (t.length < 5) return 'Descreva um pouco melhor o motivo';
-                          return null;
-                        },
-                      ),
-                    ),
-            ),
-            const SizedBox(height: 20),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(54),
-                backgroundColor: _status.cor(cores),
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              ),
-              onPressed: _confirmar,
-              child: Text('Marcar como ${_status.rotulo.toLowerCase()}',
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-            ),
-            if (_atual != null) ...[
-              const SizedBox(height: 8),
-              TextButton.icon(
-                onPressed: () => Navigator.pop<EscolhaStatus>(
-                    context, (status: StatusTarefa.pendente, justificativa: '')),
-                icon: const Icon(Icons.undo_rounded),
-                label: const Text('Voltar para pendente'),
-              ),
-            ],
           ],
-        ),
+        ],
+        children: [
+          Text('Status da tarefa',
+              style:
+                  texto.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 4),
+          Text('${widget.tarefa.titulo} · $dataTexto',
+              style: texto.bodyMedium?.copyWith(color: cores.onSurfaceVariant)),
+          const SizedBox(height: 20),
+          Row(
+            children: [
+              for (final s in [
+                StatusTarefa.concluida,
+                StatusTarefa.naoConcluida
+              ]) ...[
+                Expanded(
+                    child: _OpcaoStatus(
+                  status: s,
+                  selecionado: _status == s,
+                  aoTocar: () => setState(() => _status = s),
+                )),
+                if (s == StatusTarefa.concluida) const SizedBox(width: 12),
+              ],
+            ],
+          ),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 200),
+            child: _status != StatusTarefa.naoConcluida
+                ? const SizedBox(width: double.infinity)
+                : Padding(
+                    padding: const EdgeInsets.only(top: 16),
+                    child: TextFormField(
+                      controller: _justificativa,
+                      autofocus: _atual?.status != StatusTarefa.naoConcluida,
+                      minLines: 3,
+                      maxLines: 6,
+                      maxLength: 500,
+                      textCapitalization: TextCapitalization.sentences,
+                      decoration: const InputDecoration(
+                        labelText: 'Justificativa *',
+                        hintText: 'Por que a tarefa não foi concluída?',
+                        alignLabelWithHint: true,
+                      ),
+                      validator: (v) {
+                        final t = v?.trim() ?? '';
+                        if (t.isEmpty) {
+                          return 'Informe a justificativa para não concluir';
+                        }
+                        if (t.length < 5) {
+                          return 'Descreva um pouco melhor o motivo';
+                        }
+                        return null;
+                      },
+                    ),
+                  ),
+          ),
+        ],
       ),
     );
   }
 }
 
 class _OpcaoStatus extends StatelessWidget {
-  const _OpcaoStatus({required this.status, required this.selecionado, required this.aoTocar});
+  const _OpcaoStatus(
+      {required this.status, required this.selecionado, required this.aoTocar});
 
   final StatusTarefa status;
   final bool selecionado;
@@ -164,10 +178,13 @@ class _OpcaoStatus extends StatelessWidget {
     final cores = Theme.of(context).colorScheme;
     final cor = status.cor(cores);
     return Material(
-      color: selecionado ? cor.withValues(alpha: 0.15) : cores.surfaceContainerHighest.withValues(alpha: 0.5),
+      color: selecionado
+          ? cor.withValues(alpha: 0.15)
+          : cores.surfaceContainerHighest.withValues(alpha: 0.5),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: selecionado ? cor : Colors.transparent, width: 2),
+        side:
+            BorderSide(color: selecionado ? cor : Colors.transparent, width: 2),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
@@ -178,7 +195,10 @@ class _OpcaoStatus extends StatelessWidget {
             children: [
               Icon(status.icone, color: cor, size: 32),
               const SizedBox(height: 6),
-              Text(status.rotulo, style: TextStyle(fontWeight: FontWeight.w600, color: selecionado ? cor : null)),
+              Text(status.rotulo,
+                  style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: selecionado ? cor : null)),
             ],
           ),
         ),
@@ -212,19 +232,22 @@ class HistoricoStatus extends StatelessWidget {
             decoration: BoxDecoration(
               color: e.value.status.cor(cores).withValues(alpha: 0.08),
               borderRadius: BorderRadius.circular(12),
-              border: Border(left: BorderSide(color: e.value.status.cor(cores), width: 3)),
+              border: Border(
+                  left: BorderSide(color: e.value.status.cor(cores), width: 3)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
-                    Icon(e.value.status.icone, size: 18, color: e.value.status.cor(cores)),
+                    Icon(e.value.status.icone,
+                        size: 18, color: e.value.status.cor(cores)),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
                         '${DateFormat('dd/MM/yyyy (EEE)', 'pt_BR').format(DateTime.parse(e.key))} · ${e.value.status.rotulo}',
-                        style: texto.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+                        style: texto.labelLarge
+                            ?.copyWith(fontWeight: FontWeight.w600),
                       ),
                     ),
                   ],
@@ -236,7 +259,8 @@ class HistoricoStatus extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   'Registrado em ${DateFormat("dd/MM/yyyy 'às' HH:mm").format(e.value.registradoEm)}',
-                  style: texto.labelSmall?.copyWith(color: cores.onSurfaceVariant),
+                  style:
+                      texto.labelSmall?.copyWith(color: cores.onSurfaceVariant),
                 ),
               ],
             ),

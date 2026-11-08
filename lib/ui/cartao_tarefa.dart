@@ -53,7 +53,9 @@ class CartaoTarefa extends StatelessWidget {
                         ),
                       ),
                       if (tarefa.hora == null)
-                        Text('todo', style: texto.labelSmall?.copyWith(color: cores.outline)),
+                        Text('todo',
+                            style: texto.labelSmall
+                                ?.copyWith(color: cores.outline)),
                     ],
                   ),
                 ),
@@ -70,7 +72,8 @@ class CartaoTarefa extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: texto.titleMedium?.copyWith(
                             fontWeight: FontWeight.w600,
-                            decoration: concluida ? TextDecoration.lineThrough : null,
+                            decoration:
+                                concluida ? TextDecoration.lineThrough : null,
                           ),
                         ),
                         if (tarefa.descricao.isNotEmpty) ...[
@@ -79,7 +82,8 @@ class CartaoTarefa extends StatelessWidget {
                             tarefa.descricao,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: texto.bodySmall?.copyWith(color: cores.onSurfaceVariant),
+                            style: texto.bodySmall
+                                ?.copyWith(color: cores.onSurfaceVariant),
                           ),
                         ],
                         const SizedBox(height: 8),
@@ -88,23 +92,40 @@ class CartaoTarefa extends StatelessWidget {
                           runSpacing: 6,
                           children: [
                             if (tarefa.projeto.isNotEmpty)
-                              _Etiqueta(icone: Icons.folder_outlined, texto: tarefa.projeto, cor: cor),
+                              _Etiqueta(
+                                  icone: Icons.folder_outlined,
+                                  texto: tarefa.projeto,
+                                  cor: cor),
                             if (tarefa.recorrencia != Recorrencia.unica)
-                              _Etiqueta(icone: Icons.repeat_rounded, texto: tarefa.descricaoRecorrencia),
-                            if (tarefa.duracao.isNotEmpty)
-                              _Etiqueta(icone: Icons.timelapse_rounded, texto: '${tarefa.duracao} h'),
+                              _Etiqueta(
+                                  icone: Icons.repeat_rounded,
+                                  texto: tarefa.descricaoRecorrencia),
+                            if (tarefa.duracaoMinutos > 0)
+                              _Etiqueta(
+                                  icone: Icons.timelapse_rounded,
+                                  texto: tarefa.horaFimTexto == null
+                                      ? formatarDuracao(tarefa.duracaoMinutos)
+                                      : '${formatarDuracao(tarefa.duracaoMinutos)} · até ${tarefa.horaFimTexto}'),
                             if (status == StatusTarefa.naoConcluida)
-                              _Etiqueta(icone: status.icone, texto: status.rotulo, cor: status.cor(cores)),
-                            if (tarefa.hora != null && tarefa.notificar && !resolvida)
-                              const _Etiqueta(icone: Icons.notifications_active_outlined),
+                              _Etiqueta(
+                                  icone: status.icone,
+                                  texto: status.rotulo,
+                                  cor: status.cor(cores)),
+                            if (tarefa.hora != null &&
+                                tarefa.notificar &&
+                                !resolvida)
+                              const _Etiqueta(
+                                  icone: Icons.notifications_active_outlined),
                           ],
                         ),
-                        if (status == StatusTarefa.naoConcluida && registro!.justificativa.isNotEmpty) ...[
+                        if (status == StatusTarefa.naoConcluida &&
+                            registro!.justificativa.isNotEmpty) ...[
                           const SizedBox(height: 8),
                           Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Icon(Icons.format_quote_rounded, size: 16, color: cores.error),
+                              Icon(Icons.format_quote_rounded,
+                                  size: 16, color: cores.error),
                               const SizedBox(width: 4),
                               Expanded(
                                 child: Text(
@@ -129,7 +150,8 @@ class CartaoTarefa extends StatelessWidget {
                   tooltip: 'Status: ${status.rotulo}',
                   icon: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 200),
-                    transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
+                    transitionBuilder: (c, a) =>
+                        ScaleTransition(scale: a, child: c),
                     child: Icon(
                       status.icone,
                       key: ValueKey(status),
@@ -171,7 +193,9 @@ class _Etiqueta extends StatelessWidget {
           Icon(icone, size: 13, color: base),
           if (texto != null) ...[
             const SizedBox(width: 4),
-            Text(texto!, style: TextStyle(fontSize: 11.5, color: base, fontWeight: FontWeight.w500)),
+            Text(texto!,
+                style: TextStyle(
+                    fontSize: 11.5, color: base, fontWeight: FontWeight.w500)),
           ],
         ],
       ),

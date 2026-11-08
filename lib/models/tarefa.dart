@@ -58,9 +58,29 @@ class RegistroStatus {
   factory RegistroStatus.fromJson(Map<String, dynamic> json) => RegistroStatus(
         status: StatusTarefa.values.firstWhere((s) => s.name == json['status'],
             orElse: () => StatusTarefa.concluida),
-        registradoEm: DateTime.tryParse(json['registradoEm'] ?? '') ?? DateTime.now(),
+        registradoEm:
+            DateTime.tryParse(json['registradoEm'] ?? '') ?? DateTime.now(),
         justificativa: json['justificativa'] ?? '',
       );
+}
+
+/// Atalhos de duração oferecidos no editor, em minutos.
+const opcoesDuracao = <int>[15, 30, 45, 60, 90, 120];
+
+/// "45 min", "1 h", "1 h 30 min".
+String formatarDuracao(int minutos) {
+  final h = minutos ~/ 60;
+  final m = minutos % 60;
+  if (h == 0) return '$m min';
+  if (m == 0) return '$h h';
+  return '$h h $m min';
+}
+
+/// Versões anteriores guardavam a duração como texto em horas ("1.5", "0,25").
+int _horasTextoParaMinutos(Object? texto) {
+  final horas = double.tryParse('${texto ?? ''}'.trim().replaceAll(',', '.'));
+  if (horas == null || horas <= 0) return 0;
+  return (horas * 60).round();
 }
 
 final _formatoData = DateFormat('yyyy-MM-dd');
@@ -76,7 +96,7 @@ class Tarefa {
     this.projeto = '',
     this.descricao = '',
     this.hora,
-    this.duracao = '',
+    this.duracaoMinutos = 0,
     this.recorrencia = Recorrencia.unica,
     Set<int>? diasSemana,
     this.lembreteMinutos = 15,
@@ -94,7 +114,9 @@ class Tarefa {
   /// Data de início (para tarefas únicas, a própria data).
   final DateTime data;
   final TimeOfDay? hora;
-  final String duracao;
+
+  /// Duração prevista em minutos (0 = não informada).
+  final int duracaoMinutos;
   final Recorrencia recorrencia;
 
   /// Dias da semana (1 = segunda ... 7 = domingo), usado em [Recorrencia.semanal].
@@ -113,9 +135,17 @@ class Tarefa {
       ? null
       : '${hora!.hour.toString().padLeft(2, '0')}:${hora!.minute.toString().padLeft(2, '0')}';
 
+  /// Horário de término previsto (horário + duração), se ambos existirem.
+  String? get horaFimTexto {
+    if (hora == null || duracaoMinutos == 0) return null;
+    final fim = (hora!.hour * 60 + hora!.minute + duracaoMinutos) % (24 * 60);
+    return '${(fim ~/ 60).toString().padLeft(2, '0')}:${(fim % 60).toString().padLeft(2, '0')}';
+  }
+
   RegistroStatus? registroEm(DateTime dia) => registros[chaveDia(dia)];
 
-  StatusTarefa statusEm(DateTime dia) => registroEm(dia)?.status ?? StatusTarefa.pendente;
+  StatusTarefa statusEm(DateTime dia) =>
+      registroEm(dia)?.status ?? StatusTarefa.pendente;
 
   bool concluidaEm(DateTime dia) => statusEm(dia) == StatusTarefa.concluida;
 
@@ -190,7 +220,7 @@ class Tarefa {
     DateTime? data,
     TimeOfDay? hora,
     bool limparHora = false,
-    String? duracao,
+    int? duracaoMinutos,
     Recorrencia? recorrencia,
     Set<int>? diasSemana,
     int? lembreteMinutos,
@@ -205,7 +235,7 @@ class Tarefa {
         descricao: descricao ?? this.descricao,
         data: data ?? this.data,
         hora: limparHora ? null : (hora ?? this.hora),
-        duracao: duracao ?? this.duracao,
+        duracaoMinutos: duracaoMinutos ?? this.duracaoMinutos,
         recorrencia: recorrencia ?? this.recorrencia,
         diasSemana: diasSemana ?? this.diasSemana,
         lembreteMinutos: lembreteMinutos ?? this.lembreteMinutos,
@@ -221,7 +251,7 @@ class Tarefa {
         'descricao': descricao,
         'data': chaveDia(data),
         'hora': horaTexto ?? '',
-        'duracao': duracao,
+        'duracaoMinutos': duracaoMinutos,
         'recorrencia': recorrencia.rotulo,
         'diasSemana': diasSemana.toList()..sort(),
         'lembreteMinutos': lembreteMinutos,
@@ -253,12 +283,14 @@ class Tarefa {
     final registros = <String, RegistroStatus>{
       for (final dia in (json['concluidas'] as List? ?? const []))
         dia.toString(): RegistroStatus(
-            status: StatusTarefa.concluida, registradoEm: DateTime.parse(dia.toString())),
+            status: StatusTarefa.concluida,
+            registradoEm: DateTime.parse(dia.toString())),
     };
     final rawRegistros = json['registros'];
     if (rawRegistros is Map) {
       rawRegistros.forEach((dia, r) {
-        registros[dia.toString()] = RegistroStatus.fromJson(Map<String, dynamic>.from(r));
+        registros[dia.toString()] =
+            RegistroStatus.fromJson(Map<String, dynamic>.from(r));
       });
     }
 
@@ -269,7 +301,8 @@ class Tarefa {
       descricao: json['descricao'] ?? '',
       data: soData(data),
       hora: hora,
-      duracao: json['duracao'] ?? '',
+      duracaoMinutos: (json['duracaoMinutos'] as num?)?.toInt() ??
+          _horasTextoParaMinutos(json['duracao']),
       recorrencia: Recorrencia.deRotulo(json['recorrencia']),
       diasSemana: dias,
       lembreteMinutos: (json['lembreteMinutos'] as num?)?.toInt() ?? 60,

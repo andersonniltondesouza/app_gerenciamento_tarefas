@@ -16,7 +16,8 @@ class Tema {
       ));
 
   static ThemeData _base(ColorScheme cores) {
-    final arredondado = RoundedRectangleBorder(borderRadius: BorderRadius.circular(16));
+    final arredondado =
+        RoundedRectangleBorder(borderRadius: BorderRadius.circular(16));
     return ThemeData(
       useMaterial3: true,
       colorScheme: cores,
@@ -39,7 +40,8 @@ class Tema {
           borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide.none,
         ),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       ),
       chipTheme: ChipThemeData(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
@@ -50,7 +52,8 @@ class Tema {
         backgroundColor: cores.primary,
         foregroundColor: cores.onPrimary,
       ),
-      snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
+      snackBarTheme:
+          const SnackBarThemeData(behavior: SnackBarBehavior.floating),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: cores.surfaceContainerLow,
         showDragHandle: true,

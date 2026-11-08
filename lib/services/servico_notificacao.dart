@@ -30,7 +30,8 @@ class ServicoNotificacao {
   static const _canalAntigo = 'canal_tarefas';
   static const _sistema = MethodChannel('agenda/sistema');
 
-  static bool get _suportado => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+  static bool get _suportado =>
+      !kIsWeb && (Platform.isAndroid || Platform.isIOS);
 
   static Future<void> inicializar() async {
     if (!_suportado) return;
@@ -74,7 +75,9 @@ class ServicoNotificacao {
     var bateria = true;
     if (Platform.isAndroid) {
       try {
-        bateria = await _sistema.invokeMethod<bool>('ignorandoOtimizacaoBateria') ?? true;
+        bateria =
+            await _sistema.invokeMethod<bool>('ignorandoOtimizacaoBateria') ??
+                true;
       } on PlatformException catch (_) {}
     }
     return StatusLembretes(
@@ -127,10 +130,15 @@ class ServicoNotificacao {
     var proximoId = 1;
     final agora = DateTime.now();
 
-    Future<void> agendar(Tarefa t, NotificationCalendar quando, {required bool previo}) {
-      final titulo = previo ? 'Em ${_texto(t.lembreteMinutos)}: ${t.titulo}' : t.titulo;
+    Future<void> agendar(Tarefa t, NotificationCalendar quando,
+        {required bool previo}) {
+      final titulo =
+          previo ? 'Em ${_texto(t.lembreteMinutos)}: ${t.titulo}' : t.titulo;
       final corpo = [
-        if (!previo) 'Está na hora · ${t.horaTexto}' else 'Começa às ${t.horaTexto}',
+        if (!previo)
+          'Está na hora · ${t.horaTexto}'
+        else
+          'Começa às ${t.horaTexto}',
         if (t.projeto.isNotEmpty) t.projeto,
       ].join(' · ');
       return AwesomeNotifications().createNotification(
@@ -153,12 +161,15 @@ class ServicoNotificacao {
       final previo = t.lembreteMinutos > 0;
       final inicio = t.momentoEm(t.data)!;
       final repeteNativo = !inicio.isAfter(agora) &&
-          (t.recorrencia == Recorrencia.diaria || t.recorrencia == Recorrencia.semanal);
+          (t.recorrencia == Recorrencia.diaria ||
+              t.recorrencia == Recorrencia.semanal);
 
       if (repeteNativo) {
         // Repetição feita pelo próprio Android: continua funcionando mesmo
         // que o app fique dias sem ser aberto.
-        final dias = t.recorrencia == Recorrencia.diaria ? <int?>[null] : t.diasSemana.toList();
+        final dias = t.recorrencia == Recorrencia.diaria
+            ? <int?>[null]
+            : t.diasSemana.toList();
         for (final dia in dias) {
           final ref = _proximaReferencia(t, dia, agora);
           await agendar(t, _repetitivo(ref, dia != null), previo: false);
@@ -172,7 +183,8 @@ class ServicoNotificacao {
 
       // Ocorrências pontuais (única, mensal ou recorrência que ainda não começou).
       final limite = t.recorrencia == Recorrencia.unica ? 1 : 8;
-      for (final dia in t.proximasDatas(agora, limite: limite, horizonteDias: 200)) {
+      for (final dia
+          in t.proximasDatas(agora, limite: limite, horizonteDias: 200)) {
         if (t.resolvidaEm(dia)) continue;
         final momento = t.momentoEm(dia)!;
         if (momento.isAfter(agora)) {
@@ -189,14 +201,16 @@ class ServicoNotificacao {
 
   /// Próximo horário real da tarefa (no dia da semana [diaSemana], se houver).
   static DateTime _proximaReferencia(Tarefa t, int? diaSemana, DateTime agora) {
-    var d = DateTime(agora.year, agora.month, agora.day, t.hora!.hour, t.hora!.minute);
+    var d = DateTime(
+        agora.year, agora.month, agora.day, t.hora!.hour, t.hora!.minute);
     while (d.isBefore(agora) || (diaSemana != null && d.weekday != diaSemana)) {
       d = DateTime(d.year, d.month, d.day + 1, d.hour, d.minute);
     }
     return d;
   }
 
-  static NotificationCalendar _repetitivo(DateTime ref, bool semanal) => NotificationCalendar(
+  static NotificationCalendar _repetitivo(DateTime ref, bool semanal) =>
+      NotificationCalendar(
         weekday: semanal ? ref.weekday : null,
         hour: ref.hour,
         minute: ref.minute,
@@ -207,7 +221,8 @@ class ServicoNotificacao {
         preciseAlarm: true,
       );
 
-  static NotificationCalendar _pontual(DateTime momento) => NotificationCalendar(
+  static NotificationCalendar _pontual(DateTime momento) =>
+      NotificationCalendar(
         year: momento.year,
         month: momento.month,
         day: momento.day,

@@ -9,6 +9,8 @@ import '../models/tarefa.dart';
 import '../services/servico_notificacao.dart';
 import 'cartao_tarefa.dart';
 import 'editor_tarefa.dart';
+import 'folha_inferior.dart';
+import 'tela_projetos.dart';
 import 'seletor_status.dart';
 
 class TelaInicio extends StatefulWidget {
@@ -65,8 +67,8 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
   }
 
   Future<void> _abrirEditor([Tarefa? tarefa]) async {
-    final resultado =
-        await abrirEditorTarefa(context, tarefa: tarefa, dia: _diaSelecionado);
+    final resultado = await abrirEditorTarefa(context,
+        repositorio: _repo, tarefa: tarefa, dia: _diaSelecionado);
     if (resultado == null) return;
     if (resultado.excluir) {
       await _excluir(resultado.tarefa);
@@ -131,7 +133,8 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
                       hasScrollBody: false, child: _vazio(context))
                 else
                   SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 110),
+                    padding: EdgeInsets.fromLTRB(
+                        16, 0, 16, espacoFinalLista(context)),
                     sliver: SliverList.separated(
                       itemCount: tarefas.length,
                       separatorBuilder: (_, __) => const SizedBox(height: 10),
@@ -182,7 +185,13 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
           PopupMenuButton<String>(
             icon: const Icon(Icons.more_vert_rounded),
             onSelected: (op) async {
-              if (op == 'teste') {
+              if (op == 'projetos') {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => TelaProjetos(repositorio: _repo)),
+                );
+              } else if (op == 'teste') {
                 await ServicoNotificacao.testar();
                 _avisar(
                     'Notificação de teste chegará em 10 segundos. Pode bloquear a tela!');
@@ -192,6 +201,12 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
               }
             },
             itemBuilder: (_) => const [
+              PopupMenuItem(
+                value: 'projetos',
+                child: ListTile(
+                    leading: Icon(Icons.folder_outlined),
+                    title: Text('Projetos')),
+              ),
               PopupMenuItem(
                 value: 'teste',
                 child: ListTile(
@@ -537,7 +552,8 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
   Widget _vazio(BuildContext context) {
     final cores = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(32, 24, 32, 120),
+      padding: EdgeInsets.fromLTRB(
+          32, 24, 32, espacoFinalLista(context, botaoFlutuante: 120)),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [

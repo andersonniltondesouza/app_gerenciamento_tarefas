@@ -3,18 +3,25 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/projeto.dart';
 import '../models/tarefa.dart';
 import '../services/servico_notificacao.dart';
 
-/// Fonte única de verdade das tarefas: guarda em memória, persiste no
-/// SharedPreferences e mantém as notificações sincronizadas.
+/// Fonte única de verdade das tarefas e projetos: guarda em memória, persiste
+/// no SharedPreferences e mantém as notificações sincronizadas.
 class RepositorioTarefas extends ChangeNotifier {
   static const _chave = 'minhas_tarefas';
+  static const _chaveProjetos = 'meus_projetos';
 
   List<Tarefa> _tarefas = [];
+  List<Projeto> _projetos = [];
   bool carregado = false;
 
   List<Tarefa> get tarefas => List.unmodifiable(_tarefas);
+
+  /// Projetos em ordem alfabética.
+  List<Projeto> get projetos => List.of(_projetos)
+    ..sort((a, b) => a.nome.toLowerCase().compareTo(b.nome.toLowerCase()));
 
   Future<void> carregar() async {
     final prefs = await SharedPreferences.getInstance();
@@ -28,10 +35,92 @@ class RepositorioTarefas extends ChangeNotifier {
         debugPrint('Falha ao ler tarefas salvas: $e');
       }
     }
+    final brutoProjetos = prefs.getString(_chaveProjetos);
+    if (brutoProjetos != null) {
+      try {
+        _projetos = (json.decode(brutoProjetos) as List)
+            .map((e) => Projeto.fromJson(Map<String, dynamic>.from(e)))
+            .toList();
+      } catch (e) {
+        debugPrint('Falha ao ler projetos salvos: $e');
+      }
+    }
+    // Projetos digitados à mão nas versões anteriores viram projetos salvos.
+    var importou = false;
+    for (final t in _tarefas) {
+      if (t.projeto.isNotEmpty && projetoPorNome(t.projeto) == null) {
+        _projetos.add(Projeto(nome: t.projeto, cor: t.cor));
+        importou = true;
+      }
+    }
+    if (importou) await _persistirProjetos();
+
     carregado = true;
     notifyListeners();
     await ServicoNotificacao.reagendarTodas(_tarefas);
   }
+
+  // ---------------------------------------------------------------- projetos
+
+  Projeto? projetoPorNome(String nome) {
+    final chave = nome.trim().toLowerCase();
+    for (final p in _projetos) {
+      if (p.nome.toLowerCase() == chave) return p;
+    }
+    return null;
+  }
+
+  int quantidadeDeTarefas(String projeto) =>
+      _tarefas.where((t) => t.projeto == projeto).length;
+
+  /// Cria ou atualiza um projeto. Ao renomear, as tarefas vinculadas passam a
+  /// usar o novo nome. Retorna uma mensagem de erro se o nome já existir.
+  Future<String?> salvarProjeto(Projeto projeto, {Projeto? anterior}) async {
+    final nome = projeto.nome.trim();
+    if (nome.isEmpty) return 'Dê um nome para o projeto';
+    final existente = projetoPorNome(nome);
+    if (existente != null && existente.nome != anterior?.nome) {
+      return 'Já existe um projeto com esse nome';
+    }
+    final salvo = projeto.copyWith(nome: nome);
+
+    if (anterior == null) {
+      _projetos.add(salvo);
+    } else {
+      _projetos[_projetos.indexWhere((p) => p.nome == anterior.nome)] = salvo;
+      if (anterior.nome != nome) {
+        _tarefas = [
+          for (final t in _tarefas)
+            t.projeto == anterior.nome ? t.copyWith(projeto: nome) : t
+        ];
+        await _persistirProjetos();
+        await _persistir();
+        return null;
+      }
+    }
+    notifyListeners();
+    await _persistirProjetos();
+    return null;
+  }
+
+  /// Remove o projeto; as tarefas vinculadas continuam, mas sem projeto.
+  Future<void> removerProjeto(Projeto projeto) async {
+    _projetos.removeWhere((p) => p.nome == projeto.nome);
+    _tarefas = [
+      for (final t in _tarefas)
+        t.projeto == projeto.nome ? t.copyWith(projeto: '') : t
+    ];
+    await _persistirProjetos();
+    await _persistir();
+  }
+
+  Future<void> _persistirProjetos() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+        _chaveProjetos, json.encode(_projetos.map((p) => p.toJson()).toList()));
+  }
+
+  // ---------------------------------------------------------------- tarefas
 
   List<Tarefa> doDia(DateTime dia) {
     final lista = _tarefas.where((t) => t.ocorreEm(dia)).toList();
@@ -79,7 +168,8 @@ class RepositorioTarefas extends ChangeNotifier {
   /// registro; [StatusTarefa.naoConcluida] exige justificativa.
   Future<void> definirStatus(Tarefa tarefa, DateTime dia, StatusTarefa status,
       {String justificativa = ''}) async {
-    assert(status != StatusTarefa.naoConcluida || justificativa.trim().isNotEmpty);
+    assert(
+        status != StatusTarefa.naoConcluida || justificativa.trim().isNotEmpty);
     final registros = {...tarefa.registros};
     if (status == StatusTarefa.pendente) {
       registros.remove(chaveDia(dia));
@@ -87,7 +177,8 @@ class RepositorioTarefas extends ChangeNotifier {
       registros[chaveDia(dia)] = RegistroStatus(
         status: status,
         registradoEm: DateTime.now(),
-        justificativa: status == StatusTarefa.naoConcluida ? justificativa.trim() : '',
+        justificativa:
+            status == StatusTarefa.naoConcluida ? justificativa.trim() : '',
       );
     }
     await salvar(tarefa.copyWith(registros: registros));
