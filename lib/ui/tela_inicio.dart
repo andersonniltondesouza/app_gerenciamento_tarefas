@@ -42,7 +42,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
   }
 
   Future<void> _iniciarPermissoes() async {
-    await ServicoNotificacao.solicitarPermissoes();
+    await ServicoNotificacao.solicitarNaPrimeiraAbertura();
     await _atualizarStatus();
   }
 
@@ -55,6 +55,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _atualizarStatus();
+      _repo.renovarLembretesSeVirouODia();
       setState(() {});
     }
   }
@@ -195,9 +196,6 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
                 await ServicoNotificacao.testar();
                 _avisar(
                     'Notificação de teste chegará em 10 segundos. Pode bloquear a tela!');
-              } else {
-                await ServicoNotificacao.solicitarPermissoes();
-                await _atualizarStatus();
               }
             },
             itemBuilder: (_) => const [
@@ -212,12 +210,6 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
                 child: ListTile(
                     leading: Icon(Icons.notifications_outlined),
                     title: Text('Testar notificação')),
-              ),
-              PopupMenuItem(
-                value: 'permissoes',
-                child: ListTile(
-                    leading: Icon(Icons.shield_outlined),
-                    title: Text('Permissões de lembrete')),
               ),
             ],
           ),

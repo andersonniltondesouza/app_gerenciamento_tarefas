@@ -5,6 +5,7 @@ import 'package:awesome_notifications/awesome_notifications.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/tarefa.dart';
 
@@ -22,6 +23,9 @@ class StatusLembretes {
 
   bool get tudoOk => notificacoes && alarmesExatos && semRestricaoBateria;
 }
+
+/// Um lembrete a ser agendado: no horário da tarefa ou com aviso prévio.
+typedef LembretePlanejado = ({Tarefa tarefa, DateTime momento, bool previo});
 
 class ServicoNotificacao {
   // Canal novo: canais Android não podem ter a importância alterada depois de
@@ -87,6 +91,18 @@ class ServicoNotificacao {
     );
   }
 
+  /// Pede as permissões automaticamente só uma vez. Depois disso, quem pede é
+  /// o aviso vermelho da tela inicial, para não abrir diálogos do sistema a
+  /// cada abertura do app quando você já recusou algo.
+  static Future<void> solicitarNaPrimeiraAbertura() async {
+    if (!_suportado) return;
+    const chave = 'permissoes_pedidas';
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getBool(chave) ?? false) return;
+    await prefs.setBool(chave, true);
+    await solicitarPermissoes();
+  }
+
   /// Pede, em sequência, tudo o que ainda falta para os lembretes funcionarem.
   static Future<void> solicitarPermissoes() async {
     if (!_suportado) return;
@@ -111,17 +127,29 @@ class ServicoNotificacao {
 
   static Future<void> _fila = Future.value();
 
+  /// Lista mais recente ainda não agendada (null = nada pendente).
+  static List<Tarefa>? _pendente;
+
   /// Recria todos os agendamentos a partir da lista de tarefas. As chamadas são
-  /// enfileiradas para que um cancelamento nunca se sobreponha a uma criação.
+  /// enfileiradas para que um cancelamento nunca se sobreponha a uma criação,
+  /// e várias alterações seguidas viram um único reagendamento com a lista
+  /// mais recente, em vez de recriar todos os alarmes a cada toque.
   static Future<void> reagendarTodas(List<Tarefa> tarefas) {
     // Sem notificações (web, testes) não há o que agendar. Retornar antes
     // também evita encadear na fila estática, que nos testes ficaria presa
     // ao relógio simulado de um teste já encerrado.
     if (!_suportado) return Future.value();
-    final copia = List<Tarefa>.of(tarefas);
-    _fila = _fila.then((_) => _reagendar(copia)).catchError((Object e) {
-      debugPrint('Erro ao agendar notificações: $e');
-    });
+    final jaNaFila = _pendente != null;
+    _pendente = List<Tarefa>.of(tarefas);
+    if (!jaNaFila) {
+      _fila = _fila.then((_) {
+        final lista = _pendente!;
+        _pendente = null;
+        return _reagendar(lista);
+      }).catchError((Object e) {
+        debugPrint('Erro ao agendar notificações: $e');
+      });
+    }
     return _fila;
   }
 
@@ -160,70 +188,48 @@ class ServicoNotificacao {
       );
     }
 
-    for (final t in tarefas) {
-      if (!t.notificar || t.hora == null) continue;
-      final previo = t.lembreteMinutos > 0;
-      final inicio = t.momentoEm(t.data)!;
-      final repeteNativo = !inicio.isAfter(agora) &&
-          (t.recorrencia == Recorrencia.diaria ||
-              t.recorrencia == Recorrencia.semanal);
-
-      if (repeteNativo) {
-        // Repetição feita pelo próprio Android: continua funcionando mesmo
-        // que o app fique dias sem ser aberto.
-        final dias = t.recorrencia == Recorrencia.diaria
-            ? <int?>[null]
-            : t.diasSemana.toList();
-        for (final dia in dias) {
-          final ref = _proximaReferencia(t, dia, agora);
-          await agendar(t, _repetitivo(ref, dia != null), previo: false);
-          if (previo) {
-            final antes = ref.subtract(Duration(minutes: t.lembreteMinutos));
-            await agendar(t, _repetitivo(antes, dia != null), previo: true);
-          }
-        }
-        continue;
-      }
-
-      // Ocorrências pontuais (única, mensal ou recorrência que ainda não começou).
-      final limite = t.recorrencia == Recorrencia.unica ? 1 : 8;
-      for (final dia
-          in t.proximasDatas(agora, limite: limite, horizonteDias: 200)) {
-        if (t.resolvidaEm(dia)) continue;
-        final momento = t.momentoEm(dia)!;
-        if (momento.isAfter(agora)) {
-          await agendar(t, _pontual(momento), previo: false);
-        }
-        final antes = momento.subtract(Duration(minutes: t.lembreteMinutos));
-        if (previo && antes.isAfter(agora)) {
-          await agendar(t, _pontual(antes), previo: true);
-        }
-      }
+    for (final l
+        in planejar(tarefas, agora, limite: Platform.isIOS ? 60 : 300)) {
+      await agendar(l.tarefa, _pontual(l.momento), previo: l.previo);
     }
     debugPrint('Notificações agendadas: ${proximoId - 1}');
   }
 
-  /// Próximo horário real da tarefa (no dia da semana [diaSemana], se houver).
-  static DateTime _proximaReferencia(Tarefa t, int? diaSemana, DateTime agora) {
-    var d = DateTime(
-        agora.year, agora.month, agora.day, t.hora!.hour, t.hora!.minute);
-    while (d.isBefore(agora) || (diaSemana != null && d.weekday != diaSemana)) {
-      d = DateTime(d.year, d.month, d.day + 1, d.hour, d.minute);
+  /// Lista os lembretes a agendar, do mais próximo ao mais distante.
+  ///
+  /// Cada ocorrência vira um agendamento próprio (em vez de uma repetição
+  /// automática do sistema) para que dias já marcados como concluídos ou não
+  /// concluídos não gerem aviso. Cobre [horizonteDias] à frente; o app
+  /// reagenda ao abrir, ao voltar para a tela e a cada alteração.
+  /// [limite] respeita o teto de alarmes do sistema (cerca de 500 no
+  /// Android e 64 no iOS).
+  static List<LembretePlanejado> planejar(
+    List<Tarefa> tarefas,
+    DateTime agora, {
+    int horizonteDias = 14,
+    int limite = 300,
+  }) {
+    final lista = <LembretePlanejado>[];
+    for (final t in tarefas) {
+      if (!t.notificar || t.hora == null) continue;
+      for (final dia in t.proximasDatas(agora,
+          limite: horizonteDias + 1, horizonteDias: horizonteDias)) {
+        if (t.resolvidaEm(dia)) continue;
+        final momento = t.momentoEm(dia)!;
+        if (momento.isAfter(agora)) {
+          lista.add((tarefa: t, momento: momento, previo: false));
+        }
+        if (t.lembreteMinutos > 0) {
+          final antes = momento.subtract(Duration(minutes: t.lembreteMinutos));
+          if (antes.isAfter(agora)) {
+            lista.add((tarefa: t, momento: antes, previo: true));
+          }
+        }
+      }
     }
-    return d;
+    lista.sort((a, b) => a.momento.compareTo(b.momento));
+    return lista.take(limite).toList();
   }
-
-  static NotificationCalendar _repetitivo(DateTime ref, bool semanal) =>
-      NotificationCalendar(
-        weekday: semanal ? ref.weekday : null,
-        hour: ref.hour,
-        minute: ref.minute,
-        second: 0,
-        millisecond: 0,
-        repeats: true,
-        allowWhileIdle: true,
-        preciseAlarm: true,
-      );
 
   static NotificationCalendar _pontual(DateTime momento) =>
       NotificationCalendar(

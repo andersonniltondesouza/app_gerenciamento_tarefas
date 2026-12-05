@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -26,6 +27,13 @@ class RepositorioTarefas extends ChangeNotifier {
   List<Projeto> _projetos = [];
   bool carregado = false;
 
+  /// Itens salvos que não puderam ser lidos. São regravados como estão, para
+  /// que um item com defeito não apague os dados no próximo salvamento.
+  final List<Object?> _ilegiveis = [];
+
+  /// Dia em que os lembretes foram agendados pela última vez.
+  DateTime? _lembretesAgendadosEm;
+
   List<Tarefa> get tarefas => List.unmodifiable(_tarefas);
 
   /// Projetos em ordem alfabética.
@@ -37,11 +45,19 @@ class RepositorioTarefas extends ChangeNotifier {
     final bruto = prefs.getString(_chave);
     if (bruto != null) {
       try {
-        _tarefas = (json.decode(bruto) as List)
-            .map((e) => Tarefa.fromJson(Map<String, dynamic>.from(e)))
-            .toList();
+        for (final e in json.decode(bruto) as List) {
+          try {
+            _tarefas.add(Tarefa.fromJson(Map<String, dynamic>.from(e)));
+          } catch (erro) {
+            debugPrint('Tarefa salva ilegível, mantida como está: $erro');
+            _ilegiveis.add(e);
+          }
+        }
       } catch (e) {
+        // O texto inteiro está corrompido: guarda uma cópia antes que o
+        // próximo salvamento o substitua.
         debugPrint('Falha ao ler tarefas salvas: $e');
+        await prefs.setString('${_chave}_backup', bruto);
       }
     }
     final brutoProjetos = prefs.getString(_chaveProjetos);
@@ -52,6 +68,7 @@ class RepositorioTarefas extends ChangeNotifier {
             .toList();
       } catch (e) {
         debugPrint('Falha ao ler projetos salvos: $e');
+        await prefs.setString('${_chaveProjetos}_backup', brutoProjetos);
       }
     }
     // Projetos digitados à mão nas versões anteriores viram projetos salvos.
@@ -66,7 +83,7 @@ class RepositorioTarefas extends ChangeNotifier {
 
     carregado = true;
     notifyListeners();
-    await ServicoNotificacao.reagendarTodas(_tarefas);
+    _agendarLembretes();
   }
 
   // ---------------------------------------------------------------- projetos
@@ -122,14 +139,7 @@ class RepositorioTarefas extends ChangeNotifier {
 
     int porMomento(Ocorrencia a, Ocorrencia b) {
       final c = a.dia.compareTo(b.dia);
-      if (c != 0) return c;
-      final ma = a.tarefa.hora == null
-          ? -1
-          : a.tarefa.hora!.hour * 60 + a.tarefa.hora!.minute;
-      final mb = b.tarefa.hora == null
-          ? -1
-          : b.tarefa.hora!.hour * 60 + b.tarefa.hora!.minute;
-      return ma.compareTo(mb);
+      return c != 0 ? c : a.tarefa.minutoDoDia.compareTo(b.tarefa.minutoDoDia);
     }
 
     aFazer.sort(porMomento);
@@ -192,13 +202,8 @@ class RepositorioTarefas extends ChangeNotifier {
   // ---------------------------------------------------------------- tarefas
 
   List<Tarefa> doDia(DateTime dia) {
-    final lista = _tarefas.where((t) => t.ocorreEm(dia)).toList();
-    lista.sort((a, b) {
-      final ma = a.hora == null ? -1 : a.hora!.hour * 60 + a.hora!.minute;
-      final mb = b.hora == null ? -1 : b.hora!.hour * 60 + b.hora!.minute;
-      return ma.compareTo(mb);
-    });
-    return lista;
+    return _tarefas.where((t) => t.ocorreEm(dia)).toList()
+      ..sort((a, b) => a.minutoDoDia.compareTo(b.minutoDoDia));
   }
 
   /// Próxima tarefa com horário ainda não concluída (hoje ou amanhã).
@@ -253,11 +258,26 @@ class RepositorioTarefas extends ChangeNotifier {
     await salvar(tarefa.copyWith(registros: registros));
   }
 
+  /// Os lembretes cobrem os próximos dias a partir da data em que foram
+  /// agendados; ao virar o dia, a janela é renovada.
+  void renovarLembretesSeVirouODia() {
+    if (carregado && _lembretesAgendadosEm != soData(DateTime.now())) {
+      _agendarLembretes();
+    }
+  }
+
+  /// Agenda em segundo plano: quem salva não espera centenas de alarmes
+  /// serem recriados (o "Desfazer" e os diálogos respondem na hora).
+  void _agendarLembretes() {
+    _lembretesAgendadosEm = soData(DateTime.now());
+    unawaited(ServicoNotificacao.reagendarTodas(_tarefas));
+  }
+
   Future<void> _persistir() async {
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-        _chave, json.encode(_tarefas.map((t) => t.toJson()).toList()));
-    await ServicoNotificacao.reagendarTodas(_tarefas);
+    await prefs.setString(_chave,
+        json.encode([..._tarefas.map((t) => t.toJson()), ..._ilegiveis]));
+    _agendarLembretes();
   }
 }

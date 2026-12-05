@@ -1,5 +1,5 @@
 name: app_gerenciador_tarefas
-description: "Um novo projeto Flutter."
+description: "Meu Planejador: agenda de tarefas com lembretes, status e projetos."
 publish_to: 'none'
 version: 1.0.0+1
 
@@ -21,9 +21,8 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^3.0.0
-  flutter_launcher_icons: ^0.13.1  # <-- Adicione esta linha
+  flutter_launcher_icons: ^0.13.1
 
-# <-- Adicione este bloco inteiro:
 flutter_icons:
   android: true
   ios: true

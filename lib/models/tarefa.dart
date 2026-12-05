@@ -83,10 +83,12 @@ int _horasTextoParaMinutos(Object? texto) {
   return (horas * 60).round();
 }
 
-final _formatoData = DateFormat('yyyy-MM-dd');
-
 DateTime soData(DateTime d) => DateTime(d.year, d.month, d.day);
-String chaveDia(DateTime d) => _formatoData.format(d);
+
+/// "2026-12-05". Montada à mão: é chamada em laços (agendamento, visão do
+/// projeto) e o DateFormat é bem mais lento para algo tão simples.
+String chaveDia(DateTime d) =>
+    '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
 class Tarefa {
   Tarefa({
@@ -135,10 +137,14 @@ class Tarefa {
       ? null
       : '${hora!.hour.toString().padLeft(2, '0')}:${hora!.minute.toString().padLeft(2, '0')}';
 
+  /// Minutos desde a meia-noite; -1 sem horário, para que as tarefas do dia
+  /// todo fiquem antes das demais ao ordenar.
+  int get minutoDoDia => hora == null ? -1 : hora!.hour * 60 + hora!.minute;
+
   /// Horário de término previsto (horário + duração), se ambos existirem.
   String? get horaFimTexto {
     if (hora == null || duracaoMinutos == 0) return null;
-    final fim = (hora!.hour * 60 + hora!.minute + duracaoMinutos) % (24 * 60);
+    final fim = (minutoDoDia + duracaoMinutos) % (24 * 60);
     return '${(fim ~/ 60).toString().padLeft(2, '0')}:${(fim % 60).toString().padLeft(2, '0')}';
   }
 
@@ -176,8 +182,14 @@ class Tarefa {
       case Recorrencia.semanal:
         return diasSemana.contains(consulta.weekday);
       case Recorrencia.mensal:
-        return consulta.weekday == inicio.weekday &&
-            ((consulta.day - 1) ~/ 7) + 1 == _semanaDoMes;
+        if (consulta.weekday != inicio.weekday) return false;
+        // Começou na 5ª semana (dias 29 a 31): vale como a última do mês,
+        // senão os meses sem 5ª ocorrência desse dia seriam pulados.
+        if (_semanaDoMes == 5) {
+          return consulta.day + 7 >
+              DateUtils.getDaysInMonth(consulta.year, consulta.month);
+        }
+        return ((consulta.day - 1) ~/ 7) + 1 == _semanaDoMes;
     }
   }
 
@@ -209,7 +221,11 @@ class Tarefa {
         return dias.map((d) => nomes[d - 1]).join(', ');
       case Recorrencia.mensal:
         final dia = DateFormat('EEEE', 'pt_BR').format(data);
-        return 'Todo mês · $_semanaDoMesª $dia';
+        // Sábado e domingo são masculinos: "último sábado", "1º domingo".
+        final masculino = data.weekday >= DateTime.saturday;
+        return _semanaDoMes == 5
+            ? 'Todo mês · ${masculino ? 'último' : 'última'} $dia'
+            : 'Todo mês · $_semanaDoMes${masculino ? 'º' : 'ª'} $dia';
     }
   }
 

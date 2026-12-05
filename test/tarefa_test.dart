@@ -1,8 +1,11 @@
 import 'package:app_gerenciador_tarefas/models/tarefa.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 
 void main() {
+  setUpAll(() => initializeDateFormatting('pt_BR'));
+
   test('lê o formato salvo pela versão antiga', () {
     final t = Tarefa.fromJson({
       'id': 1729700000000,
@@ -115,5 +118,25 @@ void main() {
     expect(com(9, 0, 45).horaFimTexto, '09:45');
     expect(com(23, 30, 90).horaFimTexto, '01:00');
     expect(com(9, 0, 0).horaFimTexto, isNull);
+  });
+
+  test('mensal começando na 5ª semana repete na última do mês', () {
+    // 29/12/2026 = 5ª (e última) terça de dezembro.
+    final t = Tarefa(
+        id: 1,
+        titulo: 'Fechamento',
+        data: DateTime(2026, 12, 29),
+        recorrencia: Recorrencia.mensal);
+    expect(t.proximasDatas(DateTime(2026, 12, 29), limite: 3).toList(), [
+      DateTime(2026, 12, 29),
+      DateTime(2027, 1, 26), // janeiro só tem 4 terças
+      DateTime(2027, 2, 23),
+    ]);
+    expect(t.descricaoRecorrencia, 'Todo mês · última terça-feira');
+  });
+
+  test('chaveDia formata com zeros à esquerda', () {
+    expect(chaveDia(DateTime(2026, 1, 5)), '2026-01-05');
+    expect(chaveDia(DateTime(2026, 12, 31, 23, 59)), '2026-12-31');
   });
 }

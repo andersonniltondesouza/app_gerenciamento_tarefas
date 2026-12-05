@@ -137,4 +137,30 @@ void main() {
     expect(v.aFazer.length, 31); // 30 dias atrasados + hoje
     expect(v.aFazer.first.dia, DateTime(2026, 10, 11));
   });
+
+  test('uma tarefa salva com defeito não apaga as outras ao salvar', () async {
+    final boa = tarefa(1, 'Casa').toJson();
+    final defeituosa = {'id': 2, 'titulo': 'X', 'hora': 'ab:cd'};
+    SharedPreferences.setMockInitialValues({
+      'minhas_tarefas': json.encode([boa, defeituosa]),
+    });
+    final repo = RepositorioTarefas();
+    await repo.carregar();
+    expect(repo.tarefas.map((t) => t.id), [1]);
+
+    await repo.salvar(tarefa(3, 'Casa'));
+    final salvo = json.decode(
+        (await SharedPreferences.getInstance()).getString('minhas_tarefas')!);
+    expect(salvo, hasLength(3));
+    expect(salvo, contains(equals(defeituosa)));
+  });
+
+  test('texto salvo corrompido vira backup em vez de sumir', () async {
+    SharedPreferences.setMockInitialValues({'minhas_tarefas': '[{quebrado'});
+    final repo = RepositorioTarefas();
+    await repo.carregar();
+    await repo.salvar(tarefa(1, ''));
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('minhas_tarefas_backup'), '[{quebrado');
+  });
 }
